@@ -190,7 +190,12 @@ describe('list comments (public)', () => {
       'isOwner',
       'updatedAt',
     ]);
-    assert.deepEqual(c.author, { id: user.id, username: user.username, isDeleted: false });
+    assert.deepEqual(c.author, {
+      id: user.id,
+      username: user.username,
+      avatarId: 'shadow-soldier',
+      isDeleted: false,
+    });
     const raw = JSON.stringify(res.body);
     assert.ok(!raw.includes('@test.local'));
     assert.ok(!raw.includes('password'));
@@ -219,6 +224,7 @@ describe('list comments (public)', () => {
     assert.deepEqual(res.body.data[0].author, {
       id: null,
       username: 'Deleted user',
+      avatarId: 'shadow-soldier',
       isDeleted: true,
     });
     assert.ok(!JSON.stringify(res.body).includes(user.username));
@@ -335,7 +341,12 @@ describe('create comment', () => {
     const { comment, allowance } = res.body.data;
     assert.equal(comment.content, 'Great game!');
     assert.equal(comment.gameId, g.id);
-    assert.deepEqual(comment.author, { id: user.id, username: user.username, isDeleted: false });
+    assert.deepEqual(comment.author, {
+      id: user.id,
+      username: user.username,
+      avatarId: 'shadow-soldier',
+      isDeleted: false,
+    });
     assert.equal(comment.isOwner, true);
     assert.equal(comment.isEdited, false);
     assert.equal(comment.editedAt, null);

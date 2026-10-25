@@ -4,6 +4,7 @@ const path = require('path');
 const swaggerJSDoc = require('swagger-jsdoc');
 const env = require('../config/env');
 const { ROLE_VALUES } = require('../config/roles');
+const { AVATAR_IDS, AVATAR_CATEGORIES, DEFAULT_AVATAR_ID } = require('../config/avatars');
 
 /**
  * OpenAPI 3 definition. Route-level docs live as JSDoc @openapi blocks in the
@@ -43,6 +44,10 @@ const definition = {
         'Plain-text game comments - public reads; authenticated owners create/edit/delete; ' +
         'max 5 comments per user per game',
     },
+    {
+      name: 'Avatars',
+      description: 'Predefined user avatars (ids only - images are frontend assets)',
+    },
     { name: 'System', description: 'Service/health endpoints' },
   ],
   components: {
@@ -62,6 +67,11 @@ const definition = {
         properties: {
           id: { type: 'string', example: '665f1b2c9d1e4a0012a3b4c5' },
           username: { type: 'string', example: 'player_one' },
+          avatarId: {
+            type: 'string',
+            example: DEFAULT_AVATAR_ID,
+            description: `Avatar id from GET /api/avatars; "${DEFAULT_AVATAR_ID}" if never chosen.`,
+          },
           email: { type: 'string', format: 'email', example: 'player@example.com' },
           role: { type: 'string', enum: ROLE_VALUES, example: 'player' },
           createdAt: { type: 'string', format: 'date-time' },
@@ -153,6 +163,70 @@ const definition = {
                 items: { $ref: '#/components/schemas/User' },
               },
               pagination: { $ref: '#/components/schemas/Pagination' },
+            },
+          },
+        },
+      },
+      Avatar: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', enum: AVATAR_IDS, example: 'shadow-soldier' },
+          name: { type: 'string', example: 'Shadow Soldier' },
+          category: {
+            type: 'string',
+            enum: AVATAR_CATEGORIES.map((c) => c.id),
+            example: 'soldiers-warriors',
+          },
+        },
+      },
+      AvatarCategory: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'soldiers-warriors' },
+          name: { type: 'string', example: 'Soldiers & Warriors' },
+        },
+      },
+      AvatarCatalogResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          message: { type: 'string', example: 'Avatars retrieved successfully' },
+          data: {
+            type: 'object',
+            properties: {
+              avatars: {
+                type: 'array',
+                minItems: AVATAR_IDS.length,
+                maxItems: AVATAR_IDS.length,
+                items: { $ref: '#/components/schemas/Avatar' },
+              },
+              categories: {
+                type: 'array',
+                items: { $ref: '#/components/schemas/AvatarCategory' },
+              },
+              defaultAvatarId: { type: 'string', example: DEFAULT_AVATAR_ID },
+              total: { type: 'integer', example: AVATAR_IDS.length },
+            },
+          },
+        },
+      },
+      UpdateAvatarRequest: {
+        type: 'object',
+        required: ['avatarId'],
+        properties: {
+          avatarId: { type: 'string', enum: AVATAR_IDS, example: 'fire-dragon' },
+        },
+      },
+      UpdateAvatarResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          message: { type: 'string', example: 'Avatar updated successfully' },
+          data: {
+            type: 'object',
+            properties: {
+              avatarId: { type: 'string', example: 'fire-dragon' },
+              user: { $ref: '#/components/schemas/User' },
             },
           },
         },
@@ -523,10 +597,17 @@ const definition = {
       },
       CommentAuthor: {
         type: 'object',
-        description: 'Public author info only. Deleted accounts: id null, username "Deleted user".',
+        description:
+          'Public author info only. Deleted accounts: id null, username "Deleted user", ' +
+          `avatarId "${DEFAULT_AVATAR_ID}".`,
         properties: {
           id: { type: 'string', nullable: true, example: '6650aa119d1e4a0012a3b111' },
           username: { type: 'string', example: 'player_one' },
+          avatarId: {
+            type: 'string',
+            example: 'fire-dragon',
+            description: "The author's current avatar id - changes show on older comments too.",
+          },
           isDeleted: { type: 'boolean', example: false },
         },
       },

@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
 const env = require('../config/env');
 const { ROLE_VALUES, DEFAULT_ROLE } = require('../config/roles');
+const { AVATAR_IDS, DEFAULT_AVATAR_ID, resolveAvatarId } = require('../config/avatars');
 
 const { Schema } = mongoose;
 
@@ -38,6 +39,17 @@ const userSchema = new Schema(
         message: 'Invalid role: {VALUE}',
       },
       default: DEFAULT_ROLE,
+    },
+    // Id from the predefined catalog only (config/avatars); images live in the
+    // frontend. Documents created before this field existed get the default
+    // when loaded.
+    avatarId: {
+      type: String,
+      enum: {
+        values: AVATAR_IDS,
+        message: 'Invalid avatarId: {VALUE}',
+      },
+      default: DEFAULT_AVATAR_ID,
     },
   },
   {
@@ -89,6 +101,7 @@ userSchema.methods.toPublicJSON = function toPublicJSON() {
   return {
     id: this._id.toString(),
     username: this.username,
+    avatarId: resolveAvatarId(this.avatarId),
     email: this.email,
     role: this.role,
     createdAt: this.createdAt,

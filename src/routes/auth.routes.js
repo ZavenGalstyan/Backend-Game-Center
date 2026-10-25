@@ -5,13 +5,23 @@ const express = require('express');
 const authController = require('../controllers/auth.controller');
 const validate = require('../middleware/validate.middleware');
 const { requireAuth } = require('../middleware/auth.middleware');
+const { createRateLimiter } = require('../middleware/rateLimit.middleware');
 const {
   registerRules,
   loginRules,
   changePasswordRules,
+  updateAvatarRules,
 } = require('../validators/auth.validator');
 
 const router = express.Router();
+
+// Per-user guard for avatar changes (keyed on the JWT user, so it runs after
+// requireAuth).
+const avatarUpdateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 20,
+  message: 'You are changing your avatar too quickly',
+});
 
 /**
  * @openapi
@@ -158,6 +168,63 @@ router.patch(
   changePasswordRules,
   validate,
   authController.changePassword
+);
+
+/**
+ * @openapi
+ * /api/auth/me/avatar:
+ *   patch:
+ *     tags: [Auth, Avatars]
+ *     summary: Change the authenticated user's avatar
+ *     description: >
+ *       Sets the current user's avatar to one of the predefined ids from
+ *       `GET /api/avatars`. The user is always taken from the token - any
+ *       user id in the body is ignored - and no other profile field is
+ *       changed. Image URLs, uploads and unknown ids are rejected. Limited to
+ *       20 requests per user per minute.
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/UpdateAvatarRequest' }
+ *           example: { avatarId: fire-dragon }
+ *     responses:
+ *       200:
+ *         description: Avatar updated
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/UpdateAvatarResponse' }
+ *       400:
+ *         description: Missing or unknown avatarId
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *             example:
+ *               success: false
+ *               message: Validation failed
+ *               errors:
+ *                 - field: avatarId
+ *                   message: avatarId must be one of the ids returned by GET /api/avatars
+ *       401:
+ *         description: Missing, invalid or expired token
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *       429:
+ *         description: Too many avatar changes (code RATE_LIMITED, Retry-After header set)
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ */
+router.patch(
+  '/me/avatar',
+  requireAuth,
+  avatarUpdateLimiter,
+  updateAvatarRules,
+  validate,
+  authController.updateAvatar
 );
 
 module.exports = router;

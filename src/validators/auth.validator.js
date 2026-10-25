@@ -1,6 +1,7 @@
 'use strict';
 
 const { body } = require('express-validator');
+const { isValidAvatarId } = require('../config/avatars');
 
 const PASSWORD_MIN = 8;
 const PASSWORD_MAX = 128;
@@ -70,4 +71,14 @@ const changePasswordRules = [
     }),
 ];
 
-module.exports = { registerRules, loginRules, changePasswordRules };
+// Exact match against the catalog - no trimming or case folding, and never a URL.
+const updateAvatarRules = [
+  body('avatarId')
+    .exists({ checkNull: true })
+    .withMessage('avatarId is required')
+    .bail()
+    .custom(isValidAvatarId)
+    .withMessage('avatarId must be one of the ids returned by GET /api/avatars'),
+];
+
+module.exports = { registerRules, loginRules, changePasswordRules, updateAvatarRules };

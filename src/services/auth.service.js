@@ -82,4 +82,21 @@ async function changePassword(userId, { currentPassword, newPassword }) {
   return user;
 }
 
-module.exports = { registerUser, loginUser, changePassword };
+/**
+ * Set the avatar of an already-authenticated user. Only `avatarId` is
+ * written; `avatarId` must already be validated against the catalog.
+ * @throws {ApiError} 404 if the user no longer exists
+ */
+async function updateAvatar(userId, avatarId) {
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { $set: { avatarId } },
+    { new: true, runValidators: true }
+  );
+  if (!user) {
+    throw ApiError.notFound('User not found');
+  }
+  return user;
+}
+
+module.exports = { registerUser, loginUser, changePassword, updateAvatar };

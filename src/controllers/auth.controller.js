@@ -72,4 +72,19 @@ const changePassword = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { register, login, getMe, changePassword };
+/**
+ * PATCH /api/auth/me/avatar  (protected)
+ * The user always comes from the JWT - never from the body.
+ */
+const updateAvatar = asyncHandler(async (req, res) => {
+  const user = await authService.updateAvatar(req.user.id, req.body.avatarId);
+  const publicUser = user.toPublicJSON();
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Avatar updated successfully',
+    data: { avatarId: publicUser.avatarId, user: publicUser },
+  });
+});
+
+module.exports = { register, login, getMe, changePassword, updateAvatar };

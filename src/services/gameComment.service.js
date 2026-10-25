@@ -3,6 +3,7 @@
 const Game = require('../models/game.model');
 const GameComment = require('../models/gameComment.model');
 const ApiError = require('../utils/ApiError');
+const { DELETED_USER_AVATAR_ID, resolveAvatarId } = require('../config/avatars');
 
 const { MAX_COMMENTS_PER_USER_PER_GAME } = GameComment;
 
@@ -28,13 +29,25 @@ function limitReachedError() {
 
 /**
  * Public-safe shape of a comment. `doc.user` must be populated with
- * `username` only (null when the author account was deleted). Never exposes
+ * `username` and `avatarId` only (null when the author account was deleted).
+ * The avatar is read from the user on every request rather than copied into
+ * the comment, so avatar changes show on older comments too. Never exposes
  * email, role, password or the internal slot number.
  */
 function toPublicComment(doc, viewerId) {
   const author = doc.user
-    ? { id: String(doc.user._id), username: doc.user.username, isDeleted: false }
-    : { id: null, username: DELETED_AUTHOR_NAME, isDeleted: true };
+    ? {
+        id: String(doc.user._id),
+        username: doc.user.username,
+        avatarId: resolveAvatarId(doc.user.avatarId),
+        isDeleted: false,
+      }
+    : {
+        id: null,
+        username: DELETED_AUTHOR_NAME,
+        avatarId: DELETED_USER_AVATAR_ID,
+        isDeleted: true,
+      };
 
   return {
     id: String(doc._id),
@@ -49,7 +62,7 @@ function toPublicComment(doc, viewerId) {
   };
 }
 
-const populateAuthor = (q) => q.populate({ path: 'user', select: 'username' });
+const populateAuthor = (q) => q.populate({ path: 'user', select: 'username avatarId' });
 
 /** How many comments a user has on a game and how many they may still post. */
 async function buildAllowance(gameId, userId) {

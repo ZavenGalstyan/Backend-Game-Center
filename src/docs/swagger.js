@@ -5,6 +5,7 @@ const swaggerJSDoc = require('swagger-jsdoc');
 const env = require('../config/env');
 const { ROLE_VALUES } = require('../config/roles');
 const { AVATAR_IDS, AVATAR_CATEGORIES, DEFAULT_AVATAR_ID } = require('../config/avatars');
+const { GAME_REQUEST_STATUSES } = require('../models/gameRequest.model');
 
 /**
  * OpenAPI 3 definition. Route-level docs live as JSDoc @openapi blocks in the
@@ -47,6 +48,10 @@ const definition = {
     {
       name: 'Avatars',
       description: 'Predefined user avatars (ids only - images are frontend assets)',
+    },
+    {
+      name: 'GameRequests',
+      description: 'Custom game requests - any authenticated user submits, admin reviews',
     },
     { name: 'System', description: 'Service/health endpoints' },
   ],
@@ -705,6 +710,73 @@ const definition = {
             items: { $ref: '#/components/schemas/Game' },
           },
           pagination: { $ref: '#/components/schemas/GamePagination' },
+        },
+      },
+
+      /* ---------------------------- Game requests ---------------------------- */
+      CreateGameRequestRequest: {
+        type: 'object',
+        required: ['firstName', 'lastName', 'email', 'description'],
+        properties: {
+          firstName: { type: 'string', minLength: 2, maxLength: 100, example: 'Ada' },
+          lastName: { type: 'string', minLength: 2, maxLength: 100, example: 'Lovelace' },
+          email: { type: 'string', format: 'email', example: 'ada@example.com' },
+          description: {
+            type: 'string',
+            minLength: 20,
+            maxLength: 2000,
+            example: 'A co-op puzzle game where two players rotate the same maze.',
+          },
+        },
+      },
+      UpdateGameRequestStatusRequest: {
+        type: 'object',
+        required: ['status'],
+        properties: {
+          status: { type: 'string', enum: GAME_REQUEST_STATUSES, example: 'reviewing' },
+        },
+      },
+      GameRequest: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: '6727a0c19d1e4a0012a3b701' },
+          userId: { type: 'string', example: '665f1b2c9d1e4a0012a3b4c5' },
+          firstName: { type: 'string', example: 'Ada' },
+          lastName: { type: 'string', example: 'Lovelace' },
+          email: { type: 'string', format: 'email', example: 'ada@example.com' },
+          description: {
+            type: 'string',
+            example: 'A co-op puzzle game where two players rotate the same maze.',
+          },
+          status: { type: 'string', enum: GAME_REQUEST_STATUSES, example: 'pending' },
+          createdAt: { type: 'string', format: 'date-time' },
+          updatedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      GameRequestResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          message: { type: 'string', example: 'Game request submitted successfully' },
+          data: { $ref: '#/components/schemas/GameRequest' },
+        },
+      },
+      PaginatedGameRequestsResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          message: { type: 'string', example: 'Game requests retrieved successfully' },
+          data: {
+            type: 'object',
+            properties: {
+              requests: {
+                type: 'array',
+                description: 'Newest first.',
+                items: { $ref: '#/components/schemas/GameRequest' },
+              },
+              pagination: { $ref: '#/components/schemas/Pagination' },
+            },
+          },
         },
       },
     },

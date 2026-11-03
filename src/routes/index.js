@@ -6,6 +6,7 @@ const userRoutes = require('./user.routes');
 const avatarRoutes = require('./avatar.routes');
 const gameTypeRoutes = require('./gameType.routes');
 const gameRoutes = require('./game.routes');
+const gameRequestRoutes = require('./gameRequest.routes');
 
 const router = express.Router();
 
@@ -45,5 +46,6 @@ router.use('/users', userRoutes);
 router.use('/avatars', avatarRoutes);
 router.use('/game-types', gameTypeRoutes);
 router.use('/games', gameRoutes);
+router.use('/game-requests', gameRequestRoutes);
 
 module.exports = router;

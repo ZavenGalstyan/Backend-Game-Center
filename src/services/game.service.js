@@ -7,16 +7,12 @@ const GameType = require('../models/gameType.model');
 const gameLikeService = require('./gameLike.service');
 const gameRatingService = require('./gameRating.service');
 const gameCommentService = require('./gameComment.service');
+const { toPublicGames, toPublicGamesWithRatings } = require('./gameView.service');
 const ApiError = require('../utils/ApiError');
 
 const DEFAULT_LIMIT = 10;
-const MAX_LIMIT = 100;
-
-const CATEGORY_SELECT = 'name slug';
-const CATEGORY_POPULATE = [
-  { path: 'mainCategory', select: CATEGORY_SELECT },
-  { path: 'secondaryCategories', select: CATEGORY_SELECT },
-];
+// Bounded so one request can return the whole current catalogue (137 games).
+const MAX_LIMIT = 200;
 
 // Within a priority group: newest first, `_id` as a stable tie-breaker so
 // pages never overlap or skip games that share a createdAt.
@@ -83,8 +79,7 @@ async function createGame({ name, description, mainCategory, secondaryCategories
     secondaryCategories: secondary,
   });
 
-  await game.populate(CATEGORY_POPULATE);
-  const [item] = await gameRatingService.attachRatingStats([game.toPublicJSON()]);
+  const [item] = await toPublicGamesWithRatings([game.toObject()]);
   return item;
 }
 
@@ -119,12 +114,12 @@ async function listGames({ limit, offset, categoryId, search } = {}) {
     filter.$or = [{ name: rx }, { description: rx }];
   }
 
-  let items;
+  let pageQuery;
   if (categoryId) {
     const catId = new mongoose.Types.ObjectId(String(categoryId));
     filter.$and = [{ $or: [{ mainCategory: catId }, { secondaryCategories: catId }] }];
 
-    const page = await Game.aggregate([
+    pageQuery = Game.aggregate([
       { $match: filter },
       {
         $addFields: {
@@ -134,35 +129,26 @@ async function listGames({ limit, offset, categoryId, search } = {}) {
       { $sort: { categoryPriority: 1, ...DEFAULT_SORT } },
       { $skip: safeOffset },
       { $limit: safeLimit },
-      { $project: { _id: 1, categoryPriority: 1 } },
     ]);
-
-    const docs = await Game.find({ _id: { $in: page.map((p) => p._id) } }).populate(
-      CATEGORY_POPULATE
-    );
-    const byId = new Map(docs.map((d) => [idString(d._id), d]));
-    items = page
-      .map((p) => {
-        const doc = byId.get(idString(p._id));
-        if (!doc) return null; // deleted between the two queries
-        return {
-          ...doc.toPublicJSON(),
-          categoryMatch: p.categoryPriority === 0 ? 'main' : 'secondary',
-        };
-      })
-      .filter(Boolean);
   } else {
-    const docs = await Game.find(filter)
-      .sort(DEFAULT_SORT)
-      .skip(safeOffset)
-      .limit(safeLimit)
-      .populate(CATEGORY_POPULATE);
-    items = docs.map((g) => g.toPublicJSON());
+    pageQuery = Game.find(filter).sort(DEFAULT_SORT).skip(safeOffset).limit(safeLimit).lean();
   }
 
-  await gameRatingService.attachRatingStats(items);
+  // The page and the total are independent reads; then categories (cached)
+  // and ratings for the page are resolved together.
+  const [docs, total] = await Promise.all([pageQuery, Game.countDocuments(filter)]);
+  const [games, ratingStats] = await Promise.all([
+    toPublicGames(docs),
+    gameRatingService.aggregateRatings(docs.map((d) => d._id)),
+  ]);
+  const items = categoryId
+    ? games.map((g, i) => ({
+        ...g,
+        categoryMatch: docs[i].categoryPriority === 0 ? 'main' : 'secondary',
+      }))
+    : games;
+  gameRatingService.applyRatingStats(items, ratingStats);
 
-  const total = await Game.countDocuments(filter);
   const returned = items.length;
   const consumed = safeOffset + returned;
   const hasMore = consumed < total;
@@ -185,11 +171,13 @@ async function listGames({ limit, offset, categoryId, search } = {}) {
  * @throws {ApiError} 404 if not found
  */
 async function getGameById(id) {
-  const game = await Game.findById(id).populate(CATEGORY_POPULATE);
+  // Ratings only need the id, so they load alongside the game itself.
+  const ratings = gameRatingService.aggregateRatings([id]);
+  const [game] = await Promise.all([Game.findById(id).lean(), ratings]);
   if (!game) {
     throw ApiError.notFound('Game not found');
   }
-  const [item] = await gameRatingService.attachRatingStats([game.toPublicJSON()]);
+  const [item] = await toPublicGamesWithRatings([game], ratings);
   return item;
 }
 
@@ -221,8 +209,7 @@ async function updateGame(id, { name, description, mainCategory, secondaryCatego
   if (description !== undefined) game.description = String(description).trim();
 
   await game.save();
-  await game.populate(CATEGORY_POPULATE);
-  const [item] = await gameRatingService.attachRatingStats([game.toPublicJSON()]);
+  const [item] = await toPublicGamesWithRatings([game.toObject()]);
   return item;
 }
 

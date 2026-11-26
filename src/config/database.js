@@ -45,6 +45,7 @@ async function connectDatabase() {
 
   const options = {
     serverSelectionTimeoutMS: 10000,
+    minPoolSize: env.mongoMinPoolSize,
   };
   if (!uriHasDatabaseName(env.mongoUri)) {
     options.dbName = DEFAULT_DB_NAME;

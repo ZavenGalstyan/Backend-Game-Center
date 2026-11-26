@@ -6,7 +6,7 @@ const NAME_MIN = 2;
 const NAME_MAX = 120;
 const DESC_MIN = 2;
 const DESC_MAX = 2000;
-const MAX_LIMIT = 100;
+const MAX_LIMIT = 200; // keep in sync with game.service
 const SEARCH_MAX = 100;
 
 const idParamRules = [

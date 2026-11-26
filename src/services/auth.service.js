@@ -51,10 +51,21 @@ async function registerUser({ username, email, password }) {
 async function loginUser({ email, password }) {
   const normalisedEmail = String(email).toLowerCase().trim();
 
+  // bcrypt only accepts strings; a non-string password (e.g. a JSON number)
+  // can never be correct, and rejecting it before the lookup answers the same
+  // way for every email.
+  if (typeof password !== 'string') {
+    throw ApiError.unauthorized('Invalid email or password');
+  }
+
   const user = await User.findOne({ email: normalisedEmail }).select('+password');
 
-  // Same error whether the email is unknown or the password is wrong.
-  if (!user || !(await user.comparePassword(password))) {
+  // Same error whether the email is unknown or the password is wrong, and
+  // bcrypt runs on both paths so response time does not reveal which.
+  const valid = user
+    ? await user.comparePassword(password)
+    : await User.compareDummyPassword(password);
+  if (!user || !valid) {
     throw ApiError.unauthorized('Invalid email or password');
   }
 

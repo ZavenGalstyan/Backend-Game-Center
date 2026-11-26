@@ -1,7 +1,6 @@
 'use strict';
 
 const path = require('path');
-const swaggerJSDoc = require('swagger-jsdoc');
 const env = require('../config/env');
 const { ROLE_VALUES } = require('../config/roles');
 const { AVATAR_IDS, AVATAR_CATEGORIES, DEFAULT_AVATAR_ID } = require('../config/avatars');
@@ -790,6 +789,20 @@ const options = {
   apis: [path.join(__dirname, '../routes/*.js').replace(/\\/g, '/')],
 };
 
-const swaggerSpec = swaggerJSDoc(options);
+let swaggerSpec = null;
 
-module.exports = swaggerSpec;
+/**
+ * The OpenAPI spec, generated on first use. Building it parses the JSDoc of
+ * every route file, so it is deferred until the docs are requested instead of
+ * slowing down server startup.
+ */
+function getSwaggerSpec() {
+  if (!swaggerSpec) {
+    // eslint-disable-next-line global-require
+    const swaggerJSDoc = require('swagger-jsdoc');
+    swaggerSpec = swaggerJSDoc(options);
+  }
+  return swaggerSpec;
+}
+
+module.exports = { getSwaggerSpec };

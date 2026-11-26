@@ -6,6 +6,8 @@ const authController = require('../controllers/auth.controller');
 const validate = require('../middleware/validate.middleware');
 const { requireAuth } = require('../middleware/auth.middleware');
 const { createRateLimiter } = require('../middleware/rateLimit.middleware');
+const { createLoginRateLimiter } = require('../middleware/loginRateLimit.middleware');
+const env = require('../config/env');
 const {
   registerRules,
   loginRules,
@@ -22,6 +24,9 @@ const avatarUpdateLimiter = createRateLimiter({
   max: 20,
   message: 'You are changing your avatar too quickly',
 });
+
+// Failed-login guard per IP, per email + IP and per email (see the middleware).
+const loginLimiter = createLoginRateLimiter(env.loginRateLimit);
 
 /**
  * @openapi
@@ -98,8 +103,17 @@ router.post('/register', registerRules, validate, authController.register);
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *       429:
+ *         description: >
+ *           Too many failed login attempts from this client or for this email
+ *           (code RATE_LIMITED, Retry-After header set). Successful logins
+ *           are not counted.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.post('/login', loginRules, validate, authController.login);
+router.post('/login', loginRules, validate, loginLimiter, authController.login);
 
 /**
  * @openapi

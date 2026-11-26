@@ -95,6 +95,25 @@ userSchema.methods.comparePassword = function comparePassword(candidate) {
 };
 
 /**
+ * Cost-12 bcrypt hash of a random secret that was discarded after hashing, so
+ * no password matches it. Precomputed: hashing per request would cost more
+ * than a comparison and would not match the stored-hash work.
+ */
+const DUMMY_PASSWORD_HASH = '$2b$12$h87oDeGXRj060mBkkNd6feJVB40nop4M5oU/WMLAZTTwzMJc92Nqe';
+
+/**
+ * Run the same bcrypt comparison work as comparePassword when there is no
+ * user to compare against, so a login for an unknown email takes roughly as
+ * long as one with a wrong password. The result must never authenticate.
+ */
+userSchema.statics.compareDummyPassword = async function compareDummyPassword(candidate) {
+  await bcrypt.compare(candidate, DUMMY_PASSWORD_HASH);
+  return false;
+};
+
+userSchema.statics.DUMMY_PASSWORD_HASH = DUMMY_PASSWORD_HASH;
+
+/**
  * Public-safe representation of the user.
  */
 userSchema.methods.toPublicJSON = function toPublicJSON() {

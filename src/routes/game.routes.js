@@ -67,8 +67,8 @@ const commentWriteLimiter = createRateLimiter({
  *     parameters:
  *       - in: query
  *         name: limit
- *         schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
- *         description: Max number of games to return (default 10, max 100)
+ *         schema: { type: integer, minimum: 1, maximum: 200, default: 10 }
+ *         description: Max number of games to return (default 10, max 200)
  *       - in: query
  *         name: offset
  *         schema: { type: integer, minimum: 0, default: 0 }

@@ -10,9 +10,11 @@ const { MAX_COMMENTS_PER_USER_PER_GAME } = GameComment;
 const DEFAULT_LIMIT = 10;
 const DELETED_AUTHOR_NAME = 'Deleted user';
 
-/** Throw 404 unless the game exists. */
-async function requireGame(gameId) {
-  const exists = await Game.exists({ _id: gameId });
+/**
+ * Throw 404 unless `exists` (a Game.exists result). Read-only callers start
+ * Game.exists alongside their own queries and check the result here.
+ */
+function assertGameExists(exists) {
   if (!exists) {
     throw ApiError.notFound('Game not found');
   }
@@ -64,6 +66,12 @@ function toPublicComment(doc, viewerId) {
 
 const populateAuthor = (q) => q.populate({ path: 'user', select: 'username avatarId' });
 
+/** Slots (0..4) the user already occupies on a game. */
+async function usedSlots(gameId, userId) {
+  const taken = await GameComment.find({ game: gameId, user: userId }).select('slot').lean();
+  return new Set(taken.map((c) => c.slot));
+}
+
 /** How many comments a user has on a game and how many they may still post. */
 async function buildAllowance(gameId, userId) {
   const count = await GameComment.countDocuments({ game: gameId, user: userId });
@@ -82,14 +90,13 @@ async function buildAllowance(gameId, userId) {
  * @throws {ApiError} 404 if the game does not exist
  */
 async function listComments(gameId, { limit, offset, sort } = {}, viewerId = null) {
-  await requireGame(gameId);
-
   const safeLimit = limit || DEFAULT_LIMIT;
   const safeOffset = offset || 0;
   const dir = sort === 'oldest' ? 1 : -1;
   const filter = { game: gameId };
 
-  const [docs, total] = await Promise.all([
+  const [gameExists, docs, total] = await Promise.all([
+    Game.exists({ _id: gameId }),
     populateAuthor(
       GameComment.find(filter)
         .sort({ createdAt: dir, _id: dir })
@@ -98,6 +105,7 @@ async function listComments(gameId, { limit, offset, sort } = {}, viewerId = nul
     ).lean(),
     GameComment.countDocuments(filter),
   ]);
+  assertGameExists(gameExists);
 
   const hasMore = safeOffset + docs.length < total;
   return {
@@ -118,8 +126,12 @@ async function listComments(gameId, { limit, offset, sort } = {}, viewerId = nul
  * @throws {ApiError} 404 if the game does not exist
  */
 async function getMyAllowance(gameId, userId) {
-  await requireGame(gameId);
-  return buildAllowance(gameId, userId);
+  const [gameExists, allowance] = await Promise.all([
+    Game.exists({ _id: gameId }),
+    buildAllowance(gameId, userId),
+  ]);
+  assertGameExists(gameExists);
+  return allowance;
 }
 
 /**
@@ -132,12 +144,17 @@ async function getMyAllowance(gameId, userId) {
  * @throws {ApiError} 404 game missing, 409 COMMENT_LIMIT_REACHED
  */
 async function createComment(userId, gameId, content) {
-  await requireGame(gameId);
+  // The first slot read is read-only, so it runs alongside the existence
+  // check; nothing is written unless the game exists.
+  const [gameExists, initiallyUsed] = await Promise.all([
+    Game.exists({ _id: gameId }),
+    usedSlots(gameId, userId),
+  ]);
+  assertGameExists(gameExists);
 
   let created = null;
   for (let attempt = 0; attempt <= MAX_COMMENTS_PER_USER_PER_GAME && !created; attempt += 1) {
-    const taken = await GameComment.find({ game: gameId, user: userId }).select('slot').lean();
-    const used = new Set(taken.map((c) => c.slot));
+    const used = attempt === 0 ? initiallyUsed : await usedSlots(gameId, userId);
     let slot = 0;
     while (used.has(slot)) slot += 1;
     if (slot >= MAX_COMMENTS_PER_USER_PER_GAME) {
@@ -159,10 +176,14 @@ async function createComment(userId, gameId, content) {
     });
   }
 
-  const comment = await populateAuthor(GameComment.findById(created._id)).lean();
+  // Both reads happen after the write has completed.
+  const [comment, allowance] = await Promise.all([
+    populateAuthor(GameComment.findById(created._id)).lean(),
+    buildAllowance(gameId, userId),
+  ]);
   return {
     comment: toPublicComment(comment, userId),
-    allowance: await buildAllowance(gameId, userId),
+    allowance,
   };
 }
 

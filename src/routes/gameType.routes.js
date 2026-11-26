@@ -27,7 +27,10 @@ const router = express.Router();
  *   get:
  *     tags: [GameTypes]
  *     summary: List all game types
- *     description: Public. Returns every game type, sorted alphabetically by name. No pagination.
+ *     description: >
+ *       Public. Returns every game type, sorted alphabetically by name. No pagination.
+ *       Sent with `Cache-Control: public, max-age=60` - a change can take up to 60
+ *       seconds to reach clients that already fetched the list.
  *     responses:
  *       200:
  *         description: List of game types
@@ -92,7 +95,8 @@ router
  *   get:
  *     tags: [GameTypes]
  *     summary: Get a game type by id
- *     description: Public.
+ *     description: >
+ *       Public. Sent with `Cache-Control: public, max-age=60`.
  *     parameters:
  *       - in: path
  *         name: id

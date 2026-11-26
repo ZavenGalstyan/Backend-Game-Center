@@ -4,6 +4,10 @@ const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess } = require('../utils/apiResponse');
 const gameTypeService = require('../services/gameType.service');
 
+// Public, identical for every caller. Changes become visible to clients within
+// 60 seconds (the server-side category cache is invalidated immediately).
+const PUBLIC_CACHE_CONTROL = 'public, max-age=60';
+
 /**
  * POST /api/game-types  (protected: admin)
  */
@@ -23,6 +27,7 @@ const createGameType = asyncHandler(async (req, res) => {
  */
 const listGameTypes = asyncHandler(async (_req, res) => {
   const types = await gameTypeService.listGameTypes();
+  res.set('Cache-Control', PUBLIC_CACHE_CONTROL);
 
   return sendSuccess(res, {
     statusCode: 200,
@@ -36,6 +41,7 @@ const listGameTypes = asyncHandler(async (_req, res) => {
  */
 const getGameType = asyncHandler(async (req, res) => {
   const type = await gameTypeService.getGameTypeById(req.params.id);
+  res.set('Cache-Control', PUBLIC_CACHE_CONTROL);
 
   return sendSuccess(res, {
     statusCode: 200,

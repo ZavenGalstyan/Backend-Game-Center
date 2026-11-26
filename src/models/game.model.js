@@ -105,28 +105,34 @@ function categoryRef(c) {
 }
 
 /**
- * Public-safe representation of a game.
+ * Public-safe representation of a game (document or plain object).
  * Expects `mainCategory` and `secondaryCategories` to be populated; falls back
  * to `{ id }` refs otherwise. `type` is a deprecated alias of `mainCategory`
  * kept for existing clients.
  */
-gameSchema.methods.toPublicJSON = function toPublicJSON() {
-  const mainCategory = categoryRef(this.mainCategory || this.typeId);
-  const secondaryCategories = (this.secondaryCategories || [])
+function toPublicGame(game) {
+  const mainCategory = categoryRef(game.mainCategory || game.typeId);
+  const secondaryCategories = (game.secondaryCategories || [])
     // A populated ref whose GameType no longer exists comes back as null.
     .filter(Boolean)
     .map(categoryRef);
 
   return {
-    id: this._id.toString(),
-    name: this.name,
-    description: this.description,
+    id: game._id.toString(),
+    name: game.name,
+    description: game.description,
     mainCategory,
     secondaryCategories,
     type: mainCategory,
-    createdAt: this.createdAt,
-    updatedAt: this.updatedAt,
+    createdAt: game.createdAt,
+    updatedAt: game.updatedAt,
   };
+}
+
+gameSchema.methods.toPublicJSON = function toPublicJSON() {
+  return toPublicGame(this);
 };
+
+gameSchema.statics.toPublicGame = toPublicGame;
 
 module.exports = mongoose.model('Game', gameSchema);

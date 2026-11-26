@@ -58,7 +58,14 @@ async function aggregateRatings(gameIds) {
  * returns the same array). One database round trip for the whole list.
  */
 async function attachRatingStats(games) {
-  const stats = await aggregateRatings(games.map((g) => g.id));
+  return applyRatingStats(games, await aggregateRatings(games.map((g) => g.id)));
+}
+
+/**
+ * Synchronous half of attachRatingStats, for callers that start the
+ * aggregation (`aggregateRatings`) alongside other queries.
+ */
+function applyRatingStats(games, stats) {
   for (const game of games) {
     const s = stats.get(String(game.id));
     game.averageRating = s ? roundedAverage(s.sum, s.count) : 0;
@@ -97,8 +104,15 @@ async function buildSummary(gameId, userId) {
  * @throws {ApiError} 404 if the game does not exist
  */
 async function getRatingSummary(gameId, userId) {
-  await requireGame(gameId);
-  return buildSummary(gameId, userId);
+  // Read-only, so the existence check runs alongside the summary queries.
+  const [exists, summary] = await Promise.all([
+    Game.exists({ _id: gameId }),
+    buildSummary(gameId, userId),
+  ]);
+  if (!exists) {
+    throw ApiError.notFound('Game not found');
+  }
+  return summary;
 }
 
 /**
@@ -144,7 +158,9 @@ async function deleteRatingsForGame(gameId) {
 }
 
 module.exports = {
+  aggregateRatings,
   attachRatingStats,
+  applyRatingStats,
   getRatingSummary,
   submitRating,
   deleteRatingsForGame,

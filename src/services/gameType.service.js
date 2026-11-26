@@ -2,29 +2,42 @@
 
 const GameType = require('../models/gameType.model');
 const Game = require('../models/game.model');
+const gameTypeCache = require('./gameTypeCache.service');
 const ApiError = require('../utils/ApiError');
 
 const CI_COLLATION = { locale: 'en', strength: 2 }; // case-insensitive matching
 
-/**
- * List all game types, sorted alphabetically by name.
- * The list is expected to stay small, so no pagination.
- */
-async function listGameTypes() {
-  const types = await GameType.find().collation(CI_COLLATION).sort({ name: 1 });
-  return types.map((t) => t.toPublicJSON());
+/** Lean GameType -> the same shape as GameType#toPublicJSON. */
+function toPublicType(t) {
+  return {
+    id: t._id.toString(),
+    name: t.name,
+    slug: t.slug,
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt,
+  };
 }
 
 /**
- * Get a single game type by id.
+ * List all game types, sorted alphabetically by name (case-insensitive).
+ * The list is expected to stay small, so no pagination. Served from the
+ * category cache.
+ */
+async function listGameTypes() {
+  const types = await gameTypeCache.listCategories();
+  return types.map(toPublicType);
+}
+
+/**
+ * Get a single game type by id (category cache, database on a miss).
  * @throws {ApiError} 404 if not found
  */
 async function getGameTypeById(id) {
-  const type = await GameType.findById(id);
+  const type = (await gameTypeCache.getCategoriesByIds([id])).get(String(id));
   if (!type) {
     throw ApiError.notFound('Game type not found');
   }
-  return type.toPublicJSON();
+  return toPublicType(type);
 }
 
 /**
@@ -60,6 +73,7 @@ async function createGameType({ name, slug }) {
 
   try {
     const type = await GameType.create({ name: cleanName, slug: cleanSlug });
+    gameTypeCache.invalidate();
     return type.toPublicJSON();
   } catch (err) {
     if (err.code === 11000) {
@@ -90,6 +104,7 @@ async function updateGameType(id, { name, slug }) {
 
   try {
     await type.save();
+    gameTypeCache.invalidate();
     return type.toPublicJSON();
   } catch (err) {
     if (err.code === 11000) {
@@ -121,6 +136,7 @@ async function deleteGameType(id) {
   }
 
   await type.deleteOne();
+  gameTypeCache.invalidate();
 }
 
 module.exports = {
